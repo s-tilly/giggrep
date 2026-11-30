@@ -1,0 +1,81 @@
+{% extends "giggrep/base.html" %}
+
+{% block title %}Mes concerts — GigGrep{% endblock %}
+
+{% block content %}
+<h1>Mes concerts à venir</h1>
+<p class="meta-info">
+  {% if last_sync_at %}
+    Dernière synchronisation : <strong>{{ last_sync_at|date:"d/m/Y à H:i" }}</strong>
+  {% else %}
+    Aucune synchronisation effectuée pour le moment.
+  {% endif %}
+  {% if error_sources_count %}
+    <a href="{% url 'lieux' %}" class="badge badge-warning">{{ error_sources_count }} source(s) en erreur</a>
+  {% endif %}
+</p>
+
+{% if month_groups %}
+  {% for group in month_groups %}
+  <h2 class="month-heading">{{ group.label }}</h2>
+  <figure>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Suivi</th>
+          <th>Spectacle</th>
+          <th>Salle</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in group.rows %}
+        {% with event=row.event %}
+        <tr>
+          <td>
+            <strong>{{ event.date|date:"d/m/Y" }}</strong>
+            {% if event.time_str %}<br><small>{{ event.time_str }}</small>{% endif %}
+          </td>
+          <td>
+            {% for artist in row.active_matched %}
+              <span class="badge badge-jazz">{{ artist.canonical_name }}</span>
+            {% endfor %}
+            {% if event.starred %}
+              <span class="badge badge-star">★ Intéressé</span>
+            {% endif %}
+          </td>
+          <td>
+            <a href="{{ event.event_url }}" target="_blank" rel="noopener noreferrer">{{ event.title }}</a>
+            {% if event.artist_text and event.artist_text != event.title %}
+            <br><small>{{ event.artist_text }}</small>
+            {% endif %}
+          </td>
+          <td>
+            {{ event.venue }}
+            <br><small>{{ event.source.name }}</small>
+          </td>
+          <td class="actions-cell">
+            <a href="{% url 'event_ics' event.pk %}">+ Agenda</a>
+            <form method="post" action="{% url 'toggle_star_event' event.pk %}" class="inline-form">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ current_path }}">
+              <button type="submit" class="outline secondary star-btn" title="{% if event.starred %}Retirer des favoris{% else %}Épingler ce concert{% endif %}">
+                {% if event.starred %}★{% else %}☆{% endif %}
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endwith %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </figure>
+  {% endfor %}
+{% else %}
+<article>
+  <p>Aucun concert à venir n'est encore rattaché à vos artistes suivis ni épinglé en favori.</p>
+  <p>Explorez la vue <a href="{% url 'salles' %}">Par salle</a> ou gérez <a href="{% url 'artistes' %}">Mes artistes</a>.</p>
+</article>
+{% endif %}
+{% endblock %}

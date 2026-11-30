@@ -1,0 +1,54 @@
+{% extends "giggrep/base.html" %}
+
+{% block title %}Mes artistes — GigGrep{% endblock %}
+
+{% block content %}
+<h1>Mes artistes suivis</h1>
+
+<article>
+  <h2>Édition en bloc</h2>
+  <p>
+    Un artiste par ligne (max {{ max_new_artists }} nouveaux ajouts par envoi, {{ max_line_length }} caractères par ligne).
+    Les lignes retirées sont désactivées ; les nouvelles lignes sont normalisées par Gemini puis rattachées immédiatement aux concerts déjà en base.
+  </p>
+  <form method="post" action="{% url 'artistes' %}">
+    {% csrf_token %}
+    <label for="artists-textarea">Liste des artistes</label>
+    <textarea id="artists-textarea" name="artists_text" rows="12">{{ textarea_value }}</textarea>
+    <button type="submit">Enregistrer la liste</button>
+  </form>
+</article>
+
+<h2>Détail des artistes actifs ({{ artists|length }})</h2>
+
+{% if artists %}
+<figure>
+  <table>
+    <thead>
+      <tr>
+        <th>Nom canonique</th>
+        <th>Alias</th>
+        <th>Désambiguïsation</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for artist in artists %}
+      <tr>
+        <td><strong>{{ artist.canonical_name }}</strong></td>
+        <td>
+          {% if artist.aliases %}
+            {{ artist.aliases|join:", " }}
+          {% else %}
+            —
+          {% endif %}
+        </td>
+        <td>{{ artist.disambiguation|default:"—" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</figure>
+{% else %}
+<p>Aucun artiste actif pour le moment.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "giggrep/base.html" %}
+
+{% block title %}Lieux & Salles — GigGrep{% endblock %}
+
+{% block content %}
+<h1>Annuaire des salles suivies ({{ total_sources }})</h1>
+<p class="meta-info">
+  Consommation Gemini (30 derniers jours) :
+  <strong>{{ tokens_30d.total }}</strong> tokens
+  (prompt : {{ tokens_30d.prompt }}, sortie : {{ tokens_30d.output }}, raisonnement : {{ tokens_30d.thoughts }}).
+</p>
+
+{% for group in zone_groups %}
+<h2 class="month-heading">{{ group.label }} ({{ group.items|length }})</h2>
+<figure>
+  <table>
+    <thead>
+      <tr>
+        <th>Salle</th>
+        <th>Adresse</th>
+        <th>Liens</th>
+        <th>Concerts à venir</th>
+        <th>Dernière veille</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in group.items %}
+      {% with source=item.source log=item.latest_log %}
+      <tr>
+        <td>
+          <strong>
+            {% if source.browseable %}
+              <a href="{% url 'salles' %}?source={{ source.pk }}">{{ source.name }}</a>
+            {% else %}
+              {{ source.name }}
+            {% endif %}
+          </strong>
+          <br><small>{{ source.source_type }}</small>
+        </td>
+        <td>
+          {% if source.address %}
+            {{ source.address }}
+            <br>
+            <small>
+              <a href="{{ item.gmaps_url }}" target="_blank" rel="noopener noreferrer">Google Maps</a>
+            </small>
+          {% else %}
+            <small>Agrégateur multi-salles</small>
+          {% endif %}
+        </td>
+        <td class="actions-cell">
+          <a href="{{ source.public_program_url }}" target="_blank" rel="noopener noreferrer">Programmation officielle</a>
+        </td>
+        <td>{{ source.upcoming_count }}</td>
+        <td>
+          {% if log %}
+            <span class="badge{% if log.status == 'ok' or log.status == 'unchanged' %} badge-followed{% elif log.status == 'warning' %} badge-warning{% else %} badge-error{% endif %}">
+              {{ log.get_status_display }}
+            </span>
+            <br><small>{{ log.ran_at|date:"d/m/Y H:i" }}</small>
+          {% else %}
+            <small>Jamais synchronisée</small>
+          {% endif %}
+        </td>
+      </tr>
+      {% endwith %}
+      {% endfor %}
+    </tbody>
+  </table>
+</figure>
+{% endfor %}
+{% endblock %}

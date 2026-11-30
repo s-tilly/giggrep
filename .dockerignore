@@ -1,0 +1,13 @@
+.env
+.env.*
+!**/.env.example
+.git
+data/
+*.sqlite3*
+*.lock
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+staticfiles/
+.ruff_cache/

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run GigGrep concert synchronization daily
+
+[Timer]
+OnCalendar=*-*-* 07:30:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

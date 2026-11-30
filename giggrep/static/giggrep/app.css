@@ -1,0 +1,199 @@
+.inline-form {
+  display: inline;
+  margin: 0;
+}
+
+.inline-form button {
+  width: auto;
+  margin: 0;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+.star-btn {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.95rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.25rem;
+  font-size: 0.8rem;
+  background: var(--pico-secondary-background);
+  color: var(--pico-secondary-inverse);
+}
+
+.badge-jazz {
+  background: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+}
+
+.badge-followed {
+  background: #2e7d32;
+  color: #fff;
+}
+
+.badge-star {
+  background: #f59e0b;
+  color: #111;
+}
+
+.badge-warning {
+  background: #ef6c00;
+  color: #fff;
+  margin-left: 0.4rem;
+  text-decoration: none;
+}
+
+.badge-error {
+  background: #c62828;
+  color: #fff;
+}
+
+.meta-info {
+  font-size: 0.9rem;
+  color: var(--pico-muted-color);
+  margin-top: -0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.month-heading {
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.2rem;
+  border-bottom: 1px solid var(--pico-muted-border-color);
+  padding-bottom: 0.25rem;
+}
+
+.shortcut-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  text-decoration: none;
+  border: 1px solid var(--pico-muted-border-color);
+  color: var(--pico-color);
+}
+
+.pill-active {
+  background: var(--pico-primary-background);
+  border-color: var(--pico-primary-background);
+  color: var(--pico-primary-inverse);
+}
+
+.filter-panel {
+  margin-bottom: 1.5rem;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: end;
+  margin-bottom: 0.75rem;
+}
+
+.filter-bar > * {
+  margin-bottom: 0;
+  flex: 1 1 11rem;
+}
+
+.checkbox-inline {
+  flex: 0 1 auto;
+  padding-bottom: 0.65rem;
+}
+
+.venue-picker {
+  margin-bottom: 0.75rem;
+}
+
+.venue-zones {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.venue-zone-group {
+  margin-bottom: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--pico-muted-border-color);
+  border-radius: 0.35rem;
+}
+
+.venue-zone-group legend {
+  font-weight: 600;
+  font-size: 0.9rem;
+  padding: 0 0.35rem;
+}
+
+.venue-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.25rem 0.75rem;
+}
+
+.venue-checkbox-grid label {
+  margin-bottom: 0;
+  font-size: 0.9rem;
+}
+
+.filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.filter-actions button,
+.filter-actions a[role="button"] {
+  width: auto;
+  margin-bottom: 0;
+}
+
+.meta-count {
+  color: var(--pico-muted-color);
+}
+
+.flash-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem 0;
+}
+
+.flash-item {
+  padding: 0.75rem 1rem;
+  border-radius: 0.35rem;
+  margin-bottom: 0.5rem;
+  background: var(--pico-card-background-color);
+  border-left: 4px solid var(--pico-primary);
+}
+
+.flash-error {
+  border-left-color: #c62828;
+}
+
+.flash-warning {
+  border-left-color: #ef6c00;
+}
+
+.actions-cell {
+  white-space: nowrap;
+}
+
+.actions-cell a {
+  margin-right: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.login-card {
+  max-width: 28rem;
+  margin: 2rem auto;
+}

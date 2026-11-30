@@ -1,0 +1,18 @@
+[Unit]
+Description=GigGrep concert watcher container
+After=network-online.target
+
+[Container]
+ContainerName=giggrep
+Image=ghcr.io/s-tilly/giggrep:latest
+AutoUpdate=registry
+EnvironmentFile=/opt/giggrep/.env
+Volume=/opt/giggrep/data:/app/data:U
+PublishPort=127.0.0.1:8085:8000
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

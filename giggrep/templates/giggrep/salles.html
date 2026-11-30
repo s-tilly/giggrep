@@ -1,0 +1,159 @@
+{% extends "giggrep/base.html" %}
+{% load static %}
+
+{% block title %}Par salle — GigGrep{% endblock %}
+
+{% block content %}
+<h1>Programmation par salle</h1>
+
+<div class="shortcut-pills">
+  <a href="{% url 'salles' %}" class="pill{% if not selected_zone and not selected_count and category_filter == 'music' and period_filter == 'all' and not date_from and not date_to and not recent_only and not search_query %} pill-active{% endif %}">Toutes</a>
+  <a href="{% url 'salles' %}?zone=ouest" class="pill{% if selected_zone == 'ouest' and not selected_count %} pill-active{% endif %}">Près de chez moi (Ouest)</a>
+  <a href="{% url 'salles' %}?zone=paris_jazz" class="pill{% if selected_zone == 'paris_jazz' and not selected_count %} pill-active{% endif %}">Clubs Jazz Paris</a>
+  <a href="{% url 'salles' %}?category=jazz_groove" class="pill{% if category_filter == 'jazz_groove' %} pill-active{% endif %}">Jazz &amp; Groove</a>
+  <a href="{% url 'salles' %}?recent=1" class="pill{% if recent_only %} pill-active{% endif %}">Nouveautés (7 j)</a>
+  <a href="{% url 'salles' %}?period=weekend" class="pill{% if period_filter == 'weekend' and not date_from and not date_to %} pill-active{% endif %}">Ce week-end</a>
+</div>
+
+<form method="get" action="{% url 'salles' %}" class="filter-panel">
+  <div class="filter-bar">
+    <label for="q-input">
+      Recherche
+      <input id="q-input" type="search" name="q" value="{{ search_query }}" placeholder="Artiste, titre, salle…">
+    </label>
+
+    <label for="category-select">
+      Catégorie
+      <select id="category-select" name="category">
+        <option value="music"{% if category_filter == 'music' %} selected{% endif %}>Toute la musique</option>
+        <option value="jazz_groove"{% if category_filter == 'jazz_groove' %} selected{% endif %}>Jazz &amp; Groove uniquement</option>
+        <option value="all"{% if category_filter == 'all' %} selected{% endif %}>Tout (avec hors musique)</option>
+      </select>
+    </label>
+
+    <label for="period-select">
+      Période rapide
+      <select id="period-select" name="period">
+        <option value="all"{% if period_filter == 'all' %} selected{% endif %}>Toutes les dates</option>
+        <option value="weekend"{% if period_filter == 'weekend' %} selected{% endif %}>Ce week-end</option>
+        <option value="week"{% if period_filter == 'week' %} selected{% endif %}>7 prochains jours</option>
+        <option value="month"{% if period_filter == 'month' %} selected{% endif %}>30 prochains jours</option>
+      </select>
+    </label>
+
+    <label for="date-from-input">
+      Du (JJ/MM/AAAA)
+      <input id="date-from-input" type="date" name="date_from" value="{{ date_from }}" lang="fr">
+    </label>
+
+    <label for="date-to-input">
+      Au (JJ/MM/AAAA)
+      <input id="date-to-input" type="date" name="date_to" value="{{ date_to }}"{% if date_from %} min="{{ date_from }}"{% endif %} lang="fr">
+    </label>
+
+    <label for="recent-check" class="checkbox-inline">
+      <input id="recent-check" type="checkbox" name="recent" value="1"{% if recent_only %} checked{% endif %}>
+      Nouveautés (7 j)
+    </label>
+  </div>
+
+  <details class="venue-picker"{% if selected_count %} open{% endif %}>
+    <summary>
+      Choisir des salles précises{% if selected_count %} ({{ selected_count }} sélectionnée(s)){% else %} (toutes par défaut){% endif %}
+    </summary>
+    <div class="venue-zones">
+      {% for zgroup in sources_by_zone %}
+      <fieldset class="venue-zone-group">
+        <legend>{{ zgroup.label }}</legend>
+        <div class="venue-checkbox-grid">
+          {% for source in zgroup.sources %}
+          <label>
+            <input type="checkbox" name="source" value="{{ source.pk }}"{% if source.pk in selected_source_set %} checked{% endif %}>
+            {{ source.name }}
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% endfor %}
+    </div>
+  </details>
+
+  <div class="filter-actions">
+    <button type="submit">Appliquer les filtres</button>
+    <a href="{% url 'salles' %}" role="button" class="outline secondary">Réinitialiser</a>
+    <small class="meta-count">{{ total_events }} événement(s)</small>
+  </div>
+</form>
+
+{% if month_groups %}
+  {% for group in month_groups %}
+  <h2 class="month-heading">{{ group.label }}</h2>
+  <figure>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Salle</th>
+          <th>Spectacle / Artiste</th>
+          <th>Catégorie</th>
+          <th>Découvrir &amp; Suivre</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in group.rows %}
+        {% with event=row.event %}
+        <tr>
+          <td>
+            <strong>{{ event.date|date:"d/m/Y" }}</strong>
+            {% if event.time_str %}<br><small>{{ event.time_str }}</small>{% endif %}
+          </td>
+          <td>
+            {{ event.venue }}
+            <br><small>{{ event.source.name }}</small>
+          </td>
+          <td>
+            <a href="{{ event.event_url }}" target="_blank" rel="noopener noreferrer">{{ event.title }}</a>
+            {% if event.artist_text and event.artist_text != event.title %}
+            <br><small>{{ event.artist_text }}</small>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge{% if event.category == 'jazz_groove' %} badge-jazz{% endif %}">
+              {{ event.get_category_display }}
+            </span>
+          </td>
+          <td class="actions-cell">
+            <a href="{{ row.spotify_url }}" target="_blank" rel="noopener noreferrer">Spotify</a>
+            <a href="{{ row.youtube_url }}" target="_blank" rel="noopener noreferrer">YouTube</a>
+            <a href="{% url 'event_ics' event.pk %}">+ Agenda</a>
+            <form method="post" action="{% url 'toggle_star_event' event.pk %}" class="inline-form">
+              {% csrf_token %}
+              <input type="hidden" name="next" value="{{ current_path }}">
+              <button type="submit" class="outline secondary star-btn" title="{% if event.starred %}Retirer des favoris{% else %}Épingler ce concert dans Mes concerts{% endif %}">
+                {% if event.starred %}★{% else %}☆{% endif %}
+              </button>
+            </form>
+            {% if row.active_matched %}
+              <span class="badge badge-followed">Suivi</span>
+            {% else %}
+              <form method="post" action="{% url 'follow_event_artist' event.pk %}" class="inline-form">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ current_path }}">
+                <button type="submit">+ Suivre</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endwith %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </figure>
+  {% endfor %}
+{% else %}
+<article>
+  <p>Aucun événement à venir ne correspond aux filtres sélectionnés.</p>
+</article>
+{% endif %}
+<script src="{% static 'giggrep/app.js' %}" defer></script>
+{% endblock %}

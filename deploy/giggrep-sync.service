@@ -1,0 +1,7 @@
+[Unit]
+Description=GigGrep daily concert synchronization
+After=giggrep.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/podman exec giggrep python manage.py sync_concerts

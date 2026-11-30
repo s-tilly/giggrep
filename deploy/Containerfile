@@ -1,0 +1,25 @@
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
+
+RUN useradd --create-home --shell /usr/sbin/nologin appuser \
+    && mkdir -p /app/data /app/staticfiles \
+    && chown -R appuser:appuser /app/data /app/staticfiles
+
+COPY . /app/
+
+RUN chmod +x /app/deploy/entrypoint.sh \
+    && SECRET_KEY=build-placeholder python manage.py collectstatic --noinput \
+    && chown -R appuser:appuser /app/staticfiles /app/data
+
+USER appuser
+
+EXPOSE 8000
+
+ENTRYPOINT ["/app/deploy/entrypoint.sh"]
