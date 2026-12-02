@@ -455,3 +455,86 @@ class RssAndTicketmasterCollectorTests(TestCase):
         self.assertEqual(result.events[0].matched_artist_ids, [self.artist.id])
         self.assertEqual(result.events[1].category, Event.Category.HORS_MUSIQUE)
         self.assertEqual(result.events[1].matched_artist_ids, [])
+
+    @override_settings(MAX_PAGES_PER_SOURCE=2)
+    @patch("giggrep.services.collectors.sunset_sunside.fetch_url")
+    def test_sunset_sunside_collector_parses_multiple_months_and_ignores_crosssell(
+        self,
+        mock_fetch,
+    ) -> None:
+        today = timezone.localdate()
+        next_month_year = today.year + (1 if today.month == 12 else 0)
+        next_month = 1 if today.month == 12 else today.month + 1
+        third_year = next_month_year + (1 if next_month == 12 else 0)
+        third_month = 1 if next_month == 12 else next_month + 1
+
+        month_names = ("", "Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Aoû", "Sep", "Oct", "Nov", "Déc")
+        cur_url = f"https://www.sunset-sunside.com/agenda/{today.year}/{today.month:02d}/"
+        nxt_url = f"https://www.sunset-sunside.com/agenda/{next_month_year}/{next_month:02d}/"
+        thd_url = f"https://www.sunset-sunside.com/agenda/{third_year}/{third_month:02d}/"
+
+        cur_html = f"""
+        <html><body>
+          <ul>
+            <li><a href="{cur_url}">Mois 1</a></li>
+            <li><a href="{nxt_url}">Mois 2</a></li>
+            <li><a href="{thd_url}">Mois 3</a></li>
+          </ul>
+          <a href="https://www.sunset-sunside.com/concert/vulfpeck-live/">
+            <div class="top">
+              <div>
+                <p class="date"><span class="jour">15</span><span class="mois">{month_names[today.month]}</span></p>
+                <div class="crosssell"><p class="date"><span class="jour">05</span><span class="mois">Oct</span></p></div>
+              </div>
+              <p class="horaire"><span class="lieu">Sunside</span><span class="heure">20h30</span></p>
+            </div>
+            <div class="bottom"><h3 class="titre-item">Vulfpeck Quartet</h3></div>
+          </a>
+        </body></html>
+        """
+        nxt_html = f"""
+        <html><body>
+          <a href="https://www.sunset-sunside.com/concert/hommage-vulfpeck/">
+            <div class="top">
+              <div><p class="date"><span class="jour">10</span><span class="mois">{month_names[next_month]}</span></p></div>
+              <p class="horaire"><span class="lieu">Sunset</span><span class="heure">19h30</span><span class="heure">21h30</span></p>
+            </div>
+            <div class="bottom"><h3 class="titre-item">Hommage à Vulfpeck</h3></div>
+          </a>
+        </body></html>
+        """
+
+        mock_fetch.side_effect = [
+            FetchResult(
+                url="https://www.sunset-sunside.com/agenda/",
+                content_type="text/html",
+                content=cur_html.encode(),
+                text=cur_html,
+            ),
+            FetchResult(
+                url=nxt_url,
+                content_type="text/html",
+                content=nxt_html.encode(),
+                text=nxt_html,
+            ),
+        ]
+
+        ss_source = Source.objects.create(
+            name="Sunset-Sunside",
+            url="https://www.sunset-sunside.com/agenda/",
+            source_type="sunset_sunside",
+            browseable=True,
+        )
+        result = get_collector("sunset_sunside").collect(ss_source, [self.artist])
+
+        # Strictly bounded to MAX_PAGES_PER_SOURCE=2 (never fetched month 3)
+        self.assertEqual(mock_fetch.call_count, 2)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(len(result.events), 2)
+        self.assertEqual(result.events[0].venue, "Sunset-Sunside (Sunside)")
+        self.assertEqual(result.events[0].date_iso, datetime.date(today.year, today.month, 15).isoformat())
+        self.assertEqual(result.events[0].matched_artist_ids, [self.artist.id])
+        self.assertEqual(result.events[1].venue, "Sunset-Sunside (Sunset)")
+        self.assertEqual(result.events[1].time_str, "19h30, 21h30")
+        # Hommage excluded from artist matching
+        self.assertEqual(result.events[1].matched_artist_ids, [])

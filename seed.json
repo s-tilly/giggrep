@@ -21,7 +21,7 @@
   "sources": [
     { "name": "Paris Jazz Club", "url": "https://www.parisjazzclub.net/agenda", "source_type": "html_llm", "browseable": false, "zone": "agregateur", "address": "", "parser_hint": "" },
     { "name": "New Morning", "url": "https://www.newmorning.com/programmation", "source_type": "html_llm", "browseable": true, "zone": "paris_jazz", "address": "7-9 rue des Petites Écuries, 75010 Paris", "parser_hint": "" },
-    { "name": "Sunset-Sunside", "url": "https://www.sunset-sunside.com/agenda/", "source_type": "html_llm", "browseable": true, "zone": "paris_jazz", "address": "60 rue des Lombards, 75001 Paris", "parser_hint": "" },
+    { "name": "Sunset-Sunside", "url": "https://www.sunset-sunside.com/agenda/", "source_type": "sunset_sunside", "browseable": true, "zone": "paris_jazz", "address": "60 rue des Lombards, 75001 Paris", "parser_hint": "" },
     { "name": "Le Baiser Salé", "url": "https://www.lebaisersale.com/fr/agenda", "source_type": "html_llm", "browseable": true, "zone": "paris_jazz", "address": "58 rue des Lombards, 75001 Paris", "parser_hint": "" },
     { "name": "Duc des Lombards", "url": "https://ducdeslombards.com/fr/l-agenda", "source_type": "html_llm", "browseable": true, "zone": "paris_jazz", "address": "42 rue des Lombards, 75001 Paris", "parser_hint": "" },
     { "name": "Studio de l'Ermitage", "url": "https://www.studio-ermitage.com/index.php/agenda", "source_type": "html_llm", "browseable": true, "zone": "paris_jazz", "address": "8 rue de l'Ermitage, 75020 Paris", "parser_hint": "" },
