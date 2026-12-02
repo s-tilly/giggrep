@@ -265,7 +265,7 @@ Versionner un fichier `seed.json` à la racine du dépôt et fournir une command
 3. **`deploy/entrypoint.sh`** :
    * Exécute `python manage.py migrate --noinput` (**jamais** `makemigrations` ; les migrations sont toujours commitées dans Git).
    * Exécute `python manage.py load_seed`.
-   * Termine par `exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 120`.
+   * Termine par `exec gunicorn config.wsgi:application --bind "${GUNICORN_BIND:-0.0.0.0:8000}" --workers 2 --timeout 120` (défaut `0.0.0.0:8000`, surchargeable via `GUNICORN_BIND`, par exemple `127.0.0.1:<port>` en mode `--net host`).
 
 4. **`.github/workflows/build.yml`** :
    * Déclenché sur `push` sur `main` (et en `pull_request` sans push d'image).
@@ -280,7 +280,7 @@ Versionner un fichier `seed.json` à la racine du dépôt et fournir une command
 
 Fournir dans `deploy/` :
 
-1. **`.env.example`** documentant toutes les variables runtime : `SECRET_KEY`, `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `ADMIN_URL`, `DB_PATH=/app/data/db.sqlite3`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-4-hydrogen`, `GEMINI_THINKING_LEVEL=LOW`, `GEMINI_DELAY_SECONDS=1.0`, `MAX_CHUNKS_PER_SOURCE=5`, `TICKETMASTER_API_KEY`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS=True`, `DEFAULT_FROM_EMAIL`, `ALERT_EMAIL_TO`.
+1. **`.env.example`** documentant toutes les variables runtime : `SECRET_KEY`, `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `ADMIN_URL`, `DB_PATH=/app/data/db.sqlite3`, `GUNICORN_BIND=0.0.0.0:8000`, `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-4-hydrogen`, `GEMINI_THINKING_LEVEL=LOW`, `GEMINI_DELAY_SECONDS=1.0`, `MAX_CHUNKS_PER_SOURCE=5`, `TICKETMASTER_API_KEY`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS=True`, `DEFAULT_FROM_EMAIL`, `ALERT_EMAIL_TO`.
 2. **Configuration proxy & sécurité dans `settings.py`** :
    * Validation stricte de `SECRET_KEY` en production (`DEBUG=False`, hors commandes `collectstatic`/`test`/`makemigrations`) : lever `ImproperlyConfigured` si absente, inférieure à 32 caractères ou égale à un placeholder (`build-placeholder`, `test-only`).
    * `SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")` et `USE_X_FORWARDED_HOST = True`.
