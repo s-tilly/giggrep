@@ -110,3 +110,36 @@ def send_local_digest(events: Sequence[Event], *, dry_run: bool = False) -> bool
 
     subject = f"[GigGrep Digest] {len(events)} nouveau(x) concert(s) locaux"
     return _send_email(subject, "\n".join(lines), dry_run=dry_run)
+
+
+def send_test_email(recipient: str | None = None) -> tuple[bool, str]:
+    """Send a diagnostic test email and return (ok, message) with redacted errors."""
+    targets = [recipient.strip()] if (recipient and recipient.strip()) else _get_recipients()
+    if not targets:
+        return False, "Aucune adresse e-mail destinataire configurée (ALERT_EMAIL_TO vide)."
+
+    subject = sanitize_email_subject("[GigGrep] E-mail de test")
+    body = (
+        "Ceci est un e-mail de test envoyé depuis GigGrep.\n\n"
+        f"Expéditeur : {settings.DEFAULT_FROM_EMAIL}\n"
+        f"Serveur SMTP : {settings.EMAIL_HOST or '(backend console)'}:{settings.EMAIL_PORT}\n"
+        "Si vous recevez ce message, la configuration e-mail fonctionne correctement."
+    )
+    try:
+        send_mail(
+            subject=subject,
+            message=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=targets,
+            fail_silently=False,
+        )
+    except Exception as exc:
+        raw_err = str(exc)
+        if settings.EMAIL_HOST_PASSWORD:
+            raw_err = raw_err.replace(settings.EMAIL_HOST_PASSWORD, "***REDACTED***")
+        safe_err = redact_secrets(raw_err)
+        logger.error("Échec de l'envoi de l'e-mail de test : %s", safe_err)
+        return False, f"Échec de l'envoi : {safe_err}"
+
+    logger.info("E-mail de test envoyé vers %s", targets)
+    return True, f"E-mail de test envoyé avec succès à {', '.join(targets)}."

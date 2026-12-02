@@ -1,0 +1,98 @@
+{% extends "giggrep/base.html" %}
+
+{% block title %}Paramètres — GigGrep{% endblock %}
+
+{% block content %}
+<h1>Paramètres &amp; Diagnostic</h1>
+
+<article>
+  <h2>Test d'envoi e-mail</h2>
+  <p>
+    Vérifie la configuration e-mail active en envoyant un message de test
+    (laisse le champ vide pour utiliser <code>ALERT_EMAIL_TO</code>).
+  </p>
+  <form method="post" action="{% url 'send_test_email' %}" class="filter-bar">
+    {% csrf_token %}
+    <label for="test-recipient">
+      Destinataire
+      <input id="test-recipient" type="email" name="recipient" value="{{ default_test_recipient }}" placeholder="adresse@exemple.fr">
+    </label>
+    <button type="submit">Envoyer un e-mail de test</button>
+  </form>
+</article>
+
+<article>
+  <h2>Configuration active (lecture seule)</h2>
+  <p><small>Les secrets (mots de passe et clés API) restent strictement dans le fichier <code>.env</code> et ne sont jamais affichés.</small></p>
+  <figure>
+    <table>
+      <tbody>
+        <tr>
+          <th scope="row">Backend e-mail</th>
+          <td>{{ email_backend_label }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Serveur SMTP</th>
+          <td>{{ email_host }}:{{ email_port }} (TLS : {% if email_use_tls %}Oui{% else %}Non{% endif %})</td>
+        </tr>
+        <tr>
+          <th scope="row">Compte SMTP</th>
+          <td>
+            {{ email_user }} —
+            {% if email_password_configured %}
+              <span class="badge badge-followed">Mot de passe configuré</span>
+            {% else %}
+              <span class="badge badge-warning">Mot de passe absent</span>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Expéditeur (<code>DEFAULT_FROM_EMAIL</code>)</th>
+          <td>{{ default_from_email }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Destinataires (<code>ALERT_EMAIL_TO</code>)</th>
+          <td>
+            {% if alert_recipients %}
+              {{ alert_recipients|join:", " }}
+            {% else %}
+              <span class="badge badge-warning">Non configuré</span>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Gemini</th>
+          <td>
+            <code>{{ gemini_model }}</code> (thinking : <code>{{ gemini_thinking_level }}</code>) —
+            {% if gemini_key_configured %}
+              <span class="badge badge-followed">Clé API configurée</span>
+            {% else %}
+              <span class="badge badge-error">Clé API absente</span>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Ticketmaster</th>
+          <td>
+            {% if ticketmaster_key_configured %}
+              <span class="badge badge-followed">Clé API configurée</span>
+            {% else %}
+              <span class="badge">Clé API absente (source ignorée)</span>
+            {% endif %}
+          </td>
+        </tr>
+        <tr>
+          <th scope="row">Plafonds de collecte</th>
+          <td>{{ max_pages_per_source }} page(s) max / source · {{ max_chunks_per_source }} chunk(s) max / source</td>
+        </tr>
+      </tbody>
+    </table>
+  </figure>
+</article>
+
+<article>
+  <h2>Compte utilisateur</h2>
+  <p>Connecté en tant que <strong>{{ user.username }}</strong>.</p>
+  <a href="{% url 'password_change' %}" role="button" class="outline">Changer mon mot de passe</a>
+</article>
+{% endblock %}

@@ -7,7 +7,7 @@ import json
 import os
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from giggrep.models import Artist, Event, ScrapeLog, Source
@@ -172,6 +172,96 @@ class HtmlLlmCollectorTests(TestCase):
         result = get_collector("html_llm").collect(self.source, [self.artist])
         self.assertEqual(mock_fetch.call_count, 1)
         self.assertEqual(len(result.events), 0)
+
+    @override_settings(MAX_PAGES_PER_SOURCE=2)
+    @patch("giggrep.services.collectors.html_llm.extract_events_from_markdown")
+    @patch("giggrep.services.collectors.html_llm.fetch_url")
+    def test_pagination_follows_same_domain_next_pages_up_to_cap(
+        self,
+        mock_fetch,
+        mock_extract,
+    ) -> None:
+        page1 = (
+            "<html><body><main><a href='/evenement/show-1'>Show 1</a></main>"
+            "<nav><a href='?paged=2'>Page suivante</a></nav></body></html>"
+        )
+        page2 = (
+            "<html><body><main><a href='/evenement/show-2'>Show 2</a></main>"
+            "<nav><a href='?paged=3'>Page suivante</a></nav></body></html>"
+        )
+        mock_fetch.side_effect = [
+            FetchResult(
+                url="https://pleyel.example.org/concerts/",
+                content_type="text/html",
+                content=page1.encode(),
+                text=page1,
+            ),
+            FetchResult(
+                url="https://pleyel.example.org/concerts/?paged=2",
+                content_type="text/html",
+                content=page2.encode(),
+                text=page2,
+            ),
+        ]
+        mock_extract.return_value = (
+            HtmlExtractionSchema(
+                events=[
+                    ExtractedEventSchema(
+                        title="Show 1",
+                        artist_text="Artist 1",
+                        venue="Salle Pleyel",
+                        date_iso=self.future_date,
+                        event_url="https://pleyel.example.org/evenement/show-1",
+                        category="jazz_groove",
+                    ),
+                    ExtractedEventSchema(
+                        title="Show 2",
+                        artist_text="Artist 2",
+                        venue="Salle Pleyel",
+                        date_iso=self.future_date,
+                        event_url="https://pleyel.example.org/evenement/show-2",
+                        category="jazz_groove",
+                    ),
+                ]
+            ),
+            TokenUsage(prompt_tokens=100, output_tokens=40, thoughts_tokens=5),
+        )
+
+        pleyel = Source.objects.create(
+            name="Salle Pleyel Test",
+            url="https://pleyel.example.org/concerts/",
+            source_type="html_llm",
+            browseable=True,
+        )
+        result = get_collector("html_llm").collect(pleyel, [self.artist])
+
+        # Stopped strictly at MAX_PAGES_PER_SOURCE=2 (never fetched ?paged=3)
+        self.assertEqual(mock_fetch.call_count, 2)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(len(result.events), 2)
+        self.assertIn("https://pleyel.example.org/evenement/show-1", result.valid_urls)
+        self.assertIn("https://pleyel.example.org/evenement/show-2", result.valid_urls)
+
+        # Combined SHA-256 short-circuits on second run (0 LLM calls)
+        pleyel.last_content_hash = result.content_hash
+        pleyel.save(update_fields=["last_content_hash"])
+        mock_fetch.side_effect = [
+            FetchResult(
+                url="https://pleyel.example.org/concerts/",
+                content_type="text/html",
+                content=page1.encode(),
+                text=page1,
+            ),
+            FetchResult(
+                url="https://pleyel.example.org/concerts/?paged=2",
+                content_type="text/html",
+                content=page2.encode(),
+                text=page2,
+            ),
+        ]
+        second = get_collector("html_llm").collect(pleyel, [self.artist], force=False)
+        self.assertEqual(second.status, "unchanged")
+        self.assertEqual(mock_extract.call_count, 1)
 
 
 class RssAndTicketmasterCollectorTests(TestCase):

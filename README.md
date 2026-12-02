@@ -12,6 +12,7 @@
 2. **Email alerts & personal concert agenda (`/`):** sends grouped email notifications as soon as a followed artist is booked, displays upcoming followed & starred (`★`) concerts grouped by month with a "last refresh" status bar, one-click **`.ics` calendar export**, Watchdog alerts (7-day anti-spam cooldown), and an optional `--local-digest` email.
 3. **Inverted "Par salle" discovery view (`/salles/`):** multi-venue checkbox selector grouped by area (*Ouest parisien*, *Paris — Clubs Jazz*, *Paris — Salles de concerts*), 1-click zone/category/weekend/newly-added shortcuts, calendar date-range pickers (supporting French `DD/MM/YYYY` input), full-text search, Spotify / YouTube discovery links, **"+ Agenda" (`.ics`)**, **"★"** one-off pinning, and **"+ Suivre"** with immediate local re-matching.
 4. **Venue directory & scraper health (`/lieux/`):** lists all monitored venues by area with full street addresses, Google Maps links, direct links to official programming pages, latest scrape health status, and 30-day Gemini token usage.
+5. **Settings & email diagnostics (`/parametres/`):** read-only view of active runtime config (never exposing secrets), one-click **test email** button to verify SMTP delivery, and account password change.
 
 ## Stack & Architecture
 

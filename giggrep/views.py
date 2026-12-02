@@ -4,15 +4,22 @@ from __future__ import annotations
 
 import datetime
 import logging
+import os
 from collections.abc import Iterable
 from urllib.parse import quote_plus
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.views import PasswordChangeView
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import connection
 from django.db.models import Count, Q, Sum
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -21,6 +28,7 @@ from giggrep.models import Artist, Event, ScrapeLog, Source
 from giggrep.services.calendar import build_event_ics
 from giggrep.services.llm import LLMError, normalize_artist_input
 from giggrep.services.matcher import normalize_text, rematch_artist_on_future_events
+from giggrep.services.notifier import send_test_email
 
 logger = logging.getLogger(__name__)
 
@@ -582,3 +590,62 @@ def artistes_view(request: HttpRequest) -> HttpResponse:
             "max_line_length": MAX_ARTIST_LINE_LENGTH,
         },
     )
+
+
+@login_required
+def parametres_view(request: HttpRequest) -> HttpResponse:
+    """Read-only configuration diagnostics (never exposing secrets) and test email form."""
+    is_console_backend = "console" in str(settings.EMAIL_BACKEND).lower()
+    alert_recipients = list(getattr(settings, "ALERT_EMAIL_TO", []))
+    return render(
+        request,
+        "giggrep/parametres.html",
+        {
+            "email_backend_label": "Console (DEBUG)" if is_console_backend else "SMTP",
+            "email_host": settings.EMAIL_HOST or "—",
+            "email_port": settings.EMAIL_PORT,
+            "email_use_tls": settings.EMAIL_USE_TLS,
+            "email_user": settings.EMAIL_HOST_USER or "—",
+            "email_password_configured": bool(settings.EMAIL_HOST_PASSWORD),
+            "default_from_email": settings.DEFAULT_FROM_EMAIL,
+            "alert_recipients": alert_recipients,
+            "default_test_recipient": alert_recipients[0] if alert_recipients else "",
+            "gemini_model": settings.GEMINI_MODEL,
+            "gemini_thinking_level": settings.GEMINI_THINKING_LEVEL,
+            "max_chunks_per_source": settings.MAX_CHUNKS_PER_SOURCE,
+            "max_pages_per_source": settings.MAX_PAGES_PER_SOURCE,
+            "gemini_key_configured": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
+            "ticketmaster_key_configured": bool(
+                os.environ.get("TICKETMASTER_API_KEY", "").strip()
+            ),
+        },
+    )
+
+
+@login_required
+@require_POST
+def send_test_email_view(request: HttpRequest) -> HttpResponse:
+    """Trigger a test email to validate SMTP configuration."""
+    recipient = request.POST.get("recipient", "").strip()
+    if recipient:
+        try:
+            validate_email(recipient)
+        except ValidationError:
+            messages.error(request, f"Adresse e-mail invalide : {recipient}")
+            return redirect("parametres")
+
+    ok, detail = send_test_email(recipient=recipient or None)
+    if ok:
+        messages.success(request, detail)
+    else:
+        messages.error(request, detail)
+    return redirect("parametres")
+
+
+class GigGrepPasswordChangeView(LoginRequiredMixin, PasswordChangeView):
+    template_name = "registration/password_change.html"
+    success_url = reverse_lazy("parametres")
+
+    def form_valid(self, form):
+        messages.success(self.request, "Votre mot de passe a bien été mis à jour.")
+        return super().form_valid(form)

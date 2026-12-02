@@ -12,6 +12,7 @@
 2. **Alertes e-mail & agenda personnel (`/`) :** envoie un e-mail groupé dès qu'un artiste suivi est programmé, affiche vos concerts suivis et épinglés (`★`) regroupés par mois avec un indicateur de dernière synchronisation, l'export **`.ics` en 1 clic**, une alerte Watchdog (cooldown anti-spam 7 jours) et un récapitulatif optionnel `--local-digest`.
 3. **Vue inversée « Par salle » (`/salles/`) :** sélection **multi-salles** par zone (*Ouest parisien*, *Paris — Clubs Jazz*, *Paris — Salles de concerts*), raccourcis en 1 clic (*Près de chez moi*, *Clubs Jazz*, *Jazz & Groove*, *Nouveautés 7 j*, *Ce week-end*), sélecteurs calendrier **Du / Au** (saisie directe format français `JJ/MM/AAAA`), recherche texte, liens Spotify / YouTube, export **« + Agenda » (`.ics`)**, épinglage ponctuel **« ★ »** et bouton **« + Suivre »** avec re-matching local immédiat.
 4. **Annuaire des lieux & santé de la veille (`/lieux/`) :** liste toutes les salles regroupées par zone avec adresses complètes, liens Google Maps, liens directs vers la programmation officielle, statut de la dernière collecte et suivi de consommation de tokens Gemini sur 30 jours.
+5. **Paramètres & diagnostic e-mail (`/parametres/`) :** aperçu lecture seule de la configuration active (sans jamais exposer aucun secret), bouton **« Envoyer un e-mail de test »** pour vérifier SMTP et changement de mot de passe du compte.
 
 ## Stack & Architecture
 

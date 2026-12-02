@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import datetime
+import os
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -44,7 +46,15 @@ class WebViewsTests(TestCase):
             category=Event.Category.JAZZ_GROOVE,
             matched_artists=[],
         )
-        for path in ("/", "/salles/", "/lieux/", "/artistes/", f"/concerts/{ev.pk}/ics/"):
+        for path in (
+            "/",
+            "/salles/",
+            "/lieux/",
+            "/artistes/",
+            "/parametres/",
+            "/parametres/mot-de-passe/",
+            f"/concerts/{ev.pk}/ics/",
+        ):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 302)
@@ -400,3 +410,58 @@ class WebViewsTests(TestCase):
         self.assertContains(response, "google.com/maps")
         self.assertContains(response, "<strong>130</strong> tokens")
         self.assertEqual(phil.public_program_url, "https://philharmoniedeparis.fr/fr/agenda")
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        EMAIL_HOST="smtp.example.org",
+        EMAIL_PORT=587,
+        EMAIL_HOST_PASSWORD="SUPER_SECRET_SMTP_PASS",
+        DEFAULT_FROM_EMAIL="giggrep@example.org",
+        ALERT_EMAIL_TO=["stilly@example.org"],
+    )
+    def test_parametres_never_leaks_secrets_and_sends_test_email(self) -> None:
+        self.client.force_login(self.user)
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "AIzaSecretValue123456"}, clear=False):
+            resp = self.client.get(reverse("parametres"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "smtp.example.org")
+        self.assertContains(resp, "Clé API configurée")
+        self.assertContains(resp, "Mot de passe configuré")
+        self.assertNotContains(resp, "SUPER_SECRET_SMTP_PASS")
+        self.assertNotContains(resp, "AIzaSecretValue123456")
+
+        # Valid POST sends test email
+        resp_post = self.client.post(
+            reverse("send_test_email"),
+            {"recipient": "custom@example.org"},
+            follow=True,
+        )
+        self.assertEqual(resp_post.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["custom@example.org"])
+        self.assertIn("[GigGrep] E-mail de test", mail.outbox[0].subject)
+
+        # Invalid email address is rejected with 0 emails sent
+        mail.outbox.clear()
+        resp_bad = self.client.post(
+            reverse("send_test_email"),
+            {"recipient": "not-an-email"},
+            follow=True,
+        )
+        self.assertEqual(resp_bad.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertContains(resp_bad, "Adresse e-mail invalide")
+
+        # SMTP error is caught cleanly (no 500) and redacted in flash message
+        with patch(
+            "giggrep.services.notifier.send_mail",
+            side_effect=OSError("Auth failed with apikey=SECRET999"),
+        ):
+            resp_err = self.client.post(
+                reverse("send_test_email"),
+                {"recipient": "custom@example.org"},
+                follow=True,
+            )
+        self.assertEqual(resp_err.status_code, 200)
+        self.assertNotContains(resp_err, "SECRET999")
+        self.assertContains(resp_err, "Échec de l&#x27;envoi")

@@ -41,7 +41,7 @@ FEED_CONTENT_TYPES = (
 JSON_CONTENT_TYPES = ("application/json",)
 
 _SECRET_QUERY_RE = re.compile(
-    r"([?&](?:apikey|api_key|key|token|access_token)=)([^&\s'\"]+)",
+    r"((?:[?&\s]|^)(?:apikey|api_key|key|token|access_token|password)=)([^&\s'\"]+)",
     re.IGNORECASE,
 )
 _SECRET_HEADER_RE = re.compile(
@@ -73,6 +73,7 @@ class HtmlConversionResult:
     markdown: str
     valid_urls: set[str]
     rss_url: str | None
+    next_page_url: str | None = None
 
 
 def redact_secrets(text: str) -> str:
@@ -275,11 +276,35 @@ def fetch_url(
             http_client.close()
 
 
+def _detect_next_page_url(soup: BeautifulSoup, base_url: str) -> str | None:
+    """Detect pagination next-page URL before <nav> elements are stripped."""
+    for tag in soup.find_all(["link", "a"], href=True):
+        rels = [str(r).lower() for r in (tag.get("rel") or [])]
+        if "next" in rels:
+            candidate = urljoin(base_url, str(tag["href"]).strip())
+            if is_http_url(candidate) and candidate != base_url:
+                return candidate
+
+    for anchor in soup.find_all("a", href=True):
+        label = " ".join(
+            [
+                anchor.get_text(" ", strip=True),
+                str(anchor.get("aria-label") or ""),
+                str(anchor.get("title") or ""),
+            ]
+        ).lower()
+        if any(phrase in label for phrase in ("page suivante", "next page")):
+            candidate = urljoin(base_url, str(anchor["href"]).strip())
+            if is_http_url(candidate) and candidate != base_url:
+                return candidate
+    return None
+
+
 def html_to_markdown(html: str, base_url: str) -> HtmlConversionResult:
     """Clean HTML, resolve relative links to absolute http(s) URLs, and convert to Markdown."""
     soup = BeautifulSoup(html, "html.parser")
 
-    # Detect native RSS/Atom alternate link before removing head/non-main content
+    # Detect native RSS/Atom alternate link and pagination next-page link before stripping head/nav
     rss_url: str | None = None
     for link_tag in soup.find_all("link"):
         rel = [r.lower() for r in (link_tag.get("rel") or [])]
@@ -294,6 +319,8 @@ def html_to_markdown(html: str, base_url: str) -> HtmlConversionResult:
             if is_http_url(candidate):
                 rss_url = candidate
                 break
+
+    next_page_url = _detect_next_page_url(soup, base_url)
 
     mains = soup.find_all("main")
     if mains:
@@ -328,7 +355,12 @@ def html_to_markdown(html: str, base_url: str) -> HtmlConversionResult:
     cleaned_lines = [line.rstrip() for line in raw_markdown.splitlines()]
     markdown = _MULTI_NEWLINE_RE.sub("\n\n", "\n".join(cleaned_lines)).strip()
 
-    return HtmlConversionResult(markdown=markdown, valid_urls=valid_urls, rss_url=rss_url)
+    return HtmlConversionResult(
+        markdown=markdown,
+        valid_urls=valid_urls,
+        rss_url=rss_url,
+        next_page_url=next_page_url,
+    )
 
 
 def chunk_markdown(

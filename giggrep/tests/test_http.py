@@ -68,6 +68,33 @@ class HtmlToMarkdownTests(SimpleTestCase):
         self.assertIn("Snarky Puppy", result.markdown)
         self.assertIn("https://www.bataclan.fr/evenement/snarky-puppy", result.valid_urls)
 
+    def test_detects_pagination_next_page_before_stripping_nav(self) -> None:
+        html_pleyel = """
+        <html><body>
+          <main><h1>Concerts</h1><a href="/evenement/a">Concert A</a></main>
+          <nav class="pagination">
+            <a href="/concerts-spectacles/?paged=2">Page suivante</a>
+          </nav>
+        </body></html>
+        """
+        res1 = html_to_markdown(html_pleyel, "https://www.sallepleyel.com/concerts-spectacles/")
+        self.assertEqual(
+            res1.next_page_url,
+            "https://www.sallepleyel.com/concerts-spectacles/?paged=2",
+        )
+
+        html_rel_next = """
+        <html><body>
+          <main><h1>Trianon</h1></main>
+          <nav><a rel="next" href="/fr/programmation/page/2/">2</a></nav>
+        </body></html>
+        """
+        res2 = html_to_markdown(html_rel_next, "https://www.letrianon.fr/fr/programmation/")
+        self.assertEqual(
+            res2.next_page_url,
+            "https://www.letrianon.fr/fr/programmation/page/2/",
+        )
+
 
 class HttpGuardsTests(SimpleTestCase):
     def test_rejects_invalid_content_type(self) -> None:

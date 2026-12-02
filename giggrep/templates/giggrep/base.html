@@ -20,6 +20,7 @@
         <li><a href="{% url 'salles' %}">Par salle</a></li>
         <li><a href="{% url 'lieux' %}">Lieux</a></li>
         <li><a href="{% url 'artistes' %}">Mes artistes</a></li>
+        <li><a href="{% url 'parametres' %}">Paramètres</a></li>
         {% if user.is_staff %}
         <li><a href="{{ ADMIN_URL }}">Admin</a></li>
         {% endif %}

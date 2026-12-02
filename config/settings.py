@@ -216,6 +216,7 @@ GEMINI_THINKING_LEVEL = (
 )
 GEMINI_DELAY_SECONDS = float(os.environ.get("GEMINI_DELAY_SECONDS", "1.0"))
 MAX_CHUNKS_PER_SOURCE = int(os.environ.get("MAX_CHUNKS_PER_SOURCE", "5"))
+MAX_PAGES_PER_SOURCE = int(os.environ.get("MAX_PAGES_PER_SOURCE", "5"))
 
 # Structured stdout/stderr logging only (no .log files inside container)
 LOGGING = {
