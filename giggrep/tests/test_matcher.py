@@ -10,6 +10,8 @@ from django.utils import timezone
 from giggrep.models import Artist, Event, Source
 from giggrep.services.matcher import (
     artist_matches_text,
+    find_matching_artists,
+    rematch_active_artists_on_future_events,
     rematch_artist_on_future_events,
     upsert_event,
 )
@@ -154,3 +156,58 @@ class MatcherTests(TestCase):
         self.assertEqual([e.pk for e in matched], [music_ev.pk])
         self.assertFalse(hors_ev.matched_artists.exists())
         self.assertFalse(past_ev.matched_artists.exists())
+
+    def test_find_matching_artists_and_bulk_future_rematch_with_source_scoping(self) -> None:
+        chlorine = Artist.objects.create(
+            raw_input="Chlorine Free",
+            canonical_name="Chlorine Free",
+            aliases=["Chlorine Free!"],
+            disambiguation="jazz funk hip-hop français",
+        )
+        # find_matching_artists matches musical events and skips hors_musique / tributes
+        self.assertEqual(
+            find_matching_artists([chlorine], "Chlorine Free", "Chlorine Free", Event.Category.JAZZ_GROOVE),
+            [chlorine],
+        )
+        self.assertEqual(
+            find_matching_artists([chlorine], "Chlorine Free", "Chlorine Free", Event.Category.HORS_MUSIQUE),
+            [],
+        )
+        self.assertEqual(
+            find_matching_artists([chlorine], "Tribute to Chlorine Free", "Cover Band", Event.Category.JAZZ_GROOVE),
+            [],
+        )
+
+        ev_venue, _ = upsert_event(
+            source=self.venue_source,
+            title="Chlorine Free",
+            artist_text="Chlorine Free",
+            venue="New Morning",
+            event_date=self.future_date,
+            time_str="20h30",
+            event_url="https://www.newmorning.com/chlorine-free",
+            category=Event.Category.JAZZ_GROOVE,
+            matched_artists=[],
+        )
+        ev_agg, _ = upsert_event(
+            source=self.aggregator,
+            title="Chlorine Free Release Party",
+            artist_text="Chlorine Free",
+            venue="Studio de l'Ermitage",
+            event_date=self.future_date + datetime.timedelta(days=2),
+            time_str="21h",
+            event_url="https://www.parisjazzclub.net/chlorine-free",
+            category=Event.Category.JAZZ_GROOVE,
+            matched_artists=[],
+        )
+
+        # Scoped to venue_source only -> attaches ev_venue, leaves ev_agg untouched
+        links = rematch_active_artists_on_future_events([chlorine], source_ids=[self.venue_source.pk])
+        self.assertEqual(links, 1)
+        self.assertIn(chlorine, list(ev_venue.matched_artists.all()))
+        self.assertFalse(ev_agg.matched_artists.exists())
+
+        # Unscoped -> attaches remaining ev_agg
+        links_all = rematch_active_artists_on_future_events([chlorine])
+        self.assertEqual(links_all, 1)
+        self.assertIn(chlorine, list(ev_agg.matched_artists.all()))

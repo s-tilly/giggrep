@@ -18,7 +18,11 @@ from django.utils import timezone
 from giggrep.models import Artist, Event, ScrapeLog, Source
 from giggrep.services.collectors import CollectionResult, get_collector
 from giggrep.services.http import is_http_url, redact_secrets
-from giggrep.services.matcher import upsert_event
+from giggrep.services.matcher import (
+    find_matching_artists,
+    rematch_active_artists_on_future_events,
+    upsert_event,
+)
 from giggrep.services.notifier import (
     WatchdogIssue,
     send_artist_alerts,
@@ -146,6 +150,17 @@ class Command(BaseCommand):
                     now=now,
                     today=today,
                     watchdog_issues=watchdog_issues,
+                )
+
+            # Deterministic local safety net on future musical events (catches LLM omissions & unchanged caches)
+            rematched_links = rematch_active_artists_on_future_events(
+                active_artists,
+                source_ids=[source.pk for source in sources] if source_filter else None,
+            )
+            if rematched_links:
+                logger.info(
+                    "Filet de sécurité local : %d rattachement(s) artiste/concert ajouté(s).",
+                    rematched_links,
                 )
 
             self._send_notifications(
@@ -292,11 +307,20 @@ class Command(BaseCommand):
                 valid_urls=result.valid_urls,
                 fallback_url=fallback_url,
             )
-            matched_artists = [
-                artists_by_id[artist_id]
+            # Combine LLM semantic matches with deterministic Python fallback matching
+            matched_by_pk: dict[int, Artist] = {
+                artist_id: artists_by_id[artist_id]
                 for artist_id in candidate.matched_artist_ids
                 if artist_id in artists_by_id
-            ]
+            }
+            for artist in find_matching_artists(
+                list(artists_by_id.values()),
+                candidate.title,
+                candidate.artist_text,
+                candidate.category,
+            ):
+                matched_by_pk.setdefault(artist.pk, artist)
+
             _, created = upsert_event(
                 source=source,
                 title=candidate.title,
@@ -306,7 +330,7 @@ class Command(BaseCommand):
                 time_str=candidate.time_str,
                 event_url=validated_url,
                 category=candidate.category,
-                matched_artists=matched_artists,
+                matched_artists=list(matched_by_pk.values()),
             )
             if created:
                 new_events_count += 1

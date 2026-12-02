@@ -14,6 +14,7 @@ from giggrep.models import Artist, Event, ScrapeLog, Source
 from giggrep.services.collectors.base import CandidateEvent, CollectionResult
 from giggrep.services.http import HttpFetchError
 from giggrep.services.llm import TokenUsage
+from giggrep.services.matcher import upsert_event
 from giggrep.services.notifier import sanitize_email_subject
 
 
@@ -219,3 +220,104 @@ class SyncConcertsTests(TestCase):
             sanitize_email_subject("Concert\r\nBcc: evil@example.com"),
             "Concert Bcc: evil@example.com",
         )
+
+    @patch("giggrep.management.commands.sync_concerts.get_collector")
+    def test_sync_deterministic_fallback_catches_llm_omitted_artist_id(self, mock_get_collector) -> None:
+        chlorine = Artist.objects.create(
+            raw_input="Chlorine Free",
+            canonical_name="Chlorine Free",
+            aliases=["Chlorine Free!"],
+            disambiguation="jazz funk hip-hop français",
+        )
+        outer = self
+
+        class OmittingLlmCollector:
+            watchdog_drop_check = True
+
+            def collect(self, source, active_artists, *, force=False):
+                return CollectionResult(
+                    status="ok",
+                    events=[
+                        CandidateEvent(
+                            title="Chlorine Free",
+                            artist_text="Chlorine Free",
+                            venue="New Morning",
+                            date_iso=outer.future_date,
+                            time_str="20h30",
+                            event_url="https://www.newmorning.com/chlorine",
+                            category=Event.Category.JAZZ_GROOVE,
+                            # Simulate LLM forgetting to include chlorine.id
+                            matched_artist_ids=[],
+                        ),
+                        CandidateEvent(
+                            title="Chlorine Free — Conférence",
+                            artist_text="Chlorine Free",
+                            venue="New Morning",
+                            date_iso=outer.future_date,
+                            time_str="18h00",
+                            event_url="https://www.newmorning.com/conf",
+                            category=Event.Category.HORS_MUSIQUE,
+                            matched_artist_ids=[],
+                        ),
+                    ],
+                    total_items_found=2,
+                    content_hash="chlorine-hash",
+                    valid_urls={
+                        "https://www.newmorning.com/chlorine",
+                        "https://www.newmorning.com/conf",
+                    },
+                    fallback_url=outer.source.url,
+                )
+
+        mock_get_collector.return_value = OmittingLlmCollector()
+        call_command("sync_concerts")
+
+        concert = Event.objects.get(title="Chlorine Free")
+        conf = Event.objects.get(title="Chlorine Free — Conférence")
+        self.assertIn(chlorine, list(concert.matched_artists.all()))
+        self.assertFalse(conf.matched_artists.exists())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Chlorine Free", mail.outbox[0].body)
+
+    @patch("giggrep.management.commands.sync_concerts.get_collector")
+    def test_sync_unchanged_source_still_rematches_existing_future_events(
+        self,
+        mock_get_collector,
+    ) -> None:
+        chlorine = Artist.objects.create(
+            raw_input="Chlorine Free",
+            canonical_name="Chlorine Free",
+            aliases=["Chlorine Free!"],
+            disambiguation="jazz funk hip-hop français",
+        )
+        # Pre-existing event in DB (e.g. scraped before artist was added via Admin)
+        ev, _ = upsert_event(
+            source=self.source,
+            title="Chlorine Free",
+            artist_text="Chlorine Free",
+            venue="New Morning",
+            event_date=datetime.date.fromisoformat(self.future_date),
+            time_str="20h30",
+            event_url="https://www.newmorning.com/chlorine",
+            category=Event.Category.JAZZ_GROOVE,
+            matched_artists=[],
+        )
+
+        class UnchangedCollector:
+            watchdog_drop_check = True
+
+            def collect(self, source, active_artists, *, force=False):
+                return CollectionResult(
+                    status="unchanged",
+                    content_hash="same-hash",
+                    total_items_found=1,
+                    fallback_url=source.url,
+                )
+
+        mock_get_collector.return_value = UnchangedCollector()
+        call_command("sync_concerts", "--source", "New Morning")
+
+        ev.refresh_from_db()
+        self.assertIn(chlorine, list(ev.matched_artists.all()))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Chlorine Free", mail.outbox[0].body)

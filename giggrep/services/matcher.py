@@ -63,6 +63,22 @@ def artist_matches_text(artist: Artist, title: str, artist_text: str) -> bool:
     return False
 
 
+def find_matching_artists(
+    active_artists: Sequence[Artist],
+    title: str,
+    artist_text: str,
+    category: str,
+) -> list[Artist]:
+    """Return all active artists deterministically matching a musical event."""
+    if category == Event.Category.HORS_MUSIQUE:
+        return []
+    return [
+        artist
+        for artist in active_artists
+        if artist_matches_text(artist, title, artist_text)
+    ]
+
+
 def rematch_artist_on_future_events(
     artist: Artist,
     *,
@@ -81,6 +97,35 @@ def rematch_artist_on_future_events(
                 event.matched_artists.add(artist)
                 matched.append(event)
     return matched
+
+
+def rematch_active_artists_on_future_events(
+    active_artists: Sequence[Artist],
+    *,
+    source_ids: Sequence[int] | None = None,
+) -> int:
+    """Ensure all future musical events in DB are matched against active artists locally."""
+    if not active_artists:
+        return 0
+
+    today = timezone.localdate()
+    queryset = Event.objects.filter(date__gte=today).exclude(category=Event.Category.HORS_MUSIQUE)
+    if source_ids is not None:
+        queryset = queryset.filter(source_id__in=source_ids)
+
+    links_created = 0
+    for event in queryset.prefetch_related("matched_artists"):
+        existing_ids = {artist.pk for artist in event.matched_artists.all()}
+        to_add = [
+            artist
+            for artist in active_artists
+            if artist.pk not in existing_ids
+            and artist_matches_text(artist, event.title, event.artist_text)
+        ]
+        if to_add:
+            event.matched_artists.add(*to_add)
+            links_created += len(to_add)
+    return links_created
 
 
 def upsert_event(
