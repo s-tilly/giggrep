@@ -20,7 +20,7 @@ class LoadSeedAndRegistryTests(TestCase):
         call_command("load_seed")
         initial_source_count = Source.objects.count()
         initial_artist_count = Artist.objects.count()
-        self.assertEqual(initial_source_count, 33)
+        self.assertEqual(initial_source_count, 34)
         self.assertEqual(initial_artist_count, 17)
 
         # Simulate runtime state on a source & deactivate an artist via UI
