@@ -538,3 +538,327 @@ class RssAndTicketmasterCollectorTests(TestCase):
         self.assertEqual(result.events[1].time_str, "19h30, 21h30")
         # Hommage excluded from artist matching
         self.assertEqual(result.events[1].matched_artist_ids, [])
+
+    @patch("giggrep.services.collectors.paris_jazz_club.fetch_url")
+    def test_paris_jazz_club_collector_searches_artists_and_excludes_tributes(
+        self,
+        mock_fetch,
+    ) -> None:
+        brad = Artist.objects.create(
+            raw_input="Brad Mehldau",
+            canonical_name="Brad Mehldau",
+            aliases=[],
+            disambiguation="pianiste jazz",
+        )
+        pjc_html = f"""
+        <html><body>
+          <article itemtype="http://schema.org/Event">
+            <a href="/fr/112202/concert/{self.future_date.replace('-', '/')}/brad-mehldau-piano-solo">
+              <span itemprop="name">Brad Mehldau Piano Solo</span>
+              <time itemprop="startDate" content="{self.future_date}T20:00:00+01:00">20h00</time>
+              <span itemprop="location">Salle Cortot Paris 17ème</span>
+            </a>
+          </article>
+          <article itemtype="http://schema.org/Event">
+            <a href="/fr/112203/concert/{self.future_date.replace('-', '/')}/hommage-brad-mehldau">
+              <span itemprop="name">Hommage à Brad Mehldau</span>
+              <time itemprop="startDate" content="{self.future_date}T21:00:00+01:00">21h00</time>
+              <span itemprop="location">Club Jazz</span>
+            </a>
+          </article>
+          <article itemtype="http://schema.org/Event">
+            <a href="/fr/100001/concert/2020/01/01/brad-mehldau-past">
+              <span itemprop="name">Brad Mehldau Past Show</span>
+              <time itemprop="startDate" content="2020-01-01T20:00:00+01:00">20h00</time>
+              <span itemprop="location">Salle Cortot</span>
+            </a>
+          </article>
+        </body></html>
+        """
+        mock_fetch.return_value = FetchResult(
+            url="https://www.parisjazzclub.net/fr/agenda?q=Brad+Mehldau",
+            content_type="text/html; charset=utf-8",
+            content=pjc_html.encode(),
+            text=pjc_html,
+        )
+        pjc_source = Source.objects.create(
+            name="Paris Jazz Club",
+            url="https://www.parisjazzclub.net/fr/agenda",
+            source_type="paris_jazz_club",
+            browseable=False,
+        )
+        collector = get_collector("paris_jazz_club")
+        collector.request_delay_seconds = 0
+        self.assertFalse(collector.watchdog_drop_check)
+
+        result = collector.collect(pjc_source, [brad])
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(len(result.events), 1)
+        ev = result.events[0]
+        self.assertEqual(ev.title, "Brad Mehldau Piano Solo")
+        self.assertEqual(ev.venue, "Salle Cortot")
+        self.assertEqual(ev.date_iso, self.future_date)
+        self.assertEqual(ev.time_str, "20h00")
+        self.assertEqual(ev.category, Event.Category.JAZZ_GROOVE)
+        self.assertEqual(ev.matched_artist_ids, [brad.id])
+        self.assertTrue(ev.event_url.startswith("https://www.parisjazzclub.net/fr/112202/"))
+
+    @override_settings(MAX_PAGES_PER_SOURCE=2)
+    @patch("giggrep.services.collectors.baiser_sale.fetch_url")
+    def test_baiser_sale_collector_paginates_with_cap_and_sha256_short_circuit(
+        self,
+        mock_fetch,
+    ) -> None:
+        future_dt = timezone.localdate() + datetime.timedelta(days=20)
+        fr_months = (
+            "",
+            "janvier",
+            "février",
+            "mars",
+            "avril",
+            "mai",
+            "juin",
+            "juillet",
+            "août",
+            "septembre",
+            "octobre",
+            "novembre",
+            "décembre",
+        )
+        fr_date = f"{future_dt.day} {fr_months[future_dt.month]} {future_dt.year}"
+
+        page1_html = f"""
+        <html><body>
+          <div class="agenda-list">
+            <div class="agenda-line date-timeline">Jeudi {fr_date}</div>
+            <div class="agenda-line">
+              <div class="artist-wrapper">
+                <h2 class="artist-name">Vulfpeck Quartet</h2>
+                <h3 class="artist-title">Vulfpeck</h3>
+                <div class="artist-date">20:30</div>
+                <a class="link-concert" href="/fr/agenda/vulfpeck-1">Réserver</a>
+              </div>
+            </div>
+          </div>
+          <nav>
+            <a href="/fr/agenda/page-2">2</a>
+            <a href="/fr/agenda/page-3">3</a>
+          </nav>
+        </body></html>
+        """
+        page2_html = f"""
+        <html><body>
+          <div class="agenda-list">
+            <div class="agenda-line date-timeline">Vendredi {fr_date}</div>
+            <div class="agenda-line">
+              <div class="artist-wrapper">
+                <h2 class="artist-name">Jam Session</h2>
+                <div class="artist-date">21h00</div>
+                <a class="link-concert" href="/fr/agenda/jam-2">Réserver</a>
+              </div>
+            </div>
+          </div>
+        </body></html>
+        """
+        mock_fetch.side_effect = [
+            FetchResult(
+                url="https://www.lebaisersale.com/fr/agenda",
+                content_type="text/html",
+                content=page1_html.encode(),
+                text=page1_html,
+            ),
+            FetchResult(
+                url="https://www.lebaisersale.com/fr/agenda/page-2",
+                content_type="text/html",
+                content=page2_html.encode(),
+                text=page2_html,
+            ),
+        ]
+
+        bs_source = Source.objects.create(
+            name="Le Baiser Salé",
+            url="https://www.lebaisersale.com/fr/agenda",
+            source_type="baiser_sale",
+            browseable=True,
+        )
+        collector = get_collector("baiser_sale")
+        result = collector.collect(bs_source, [self.artist])
+
+        # Strictly bounded to MAX_PAGES_PER_SOURCE=2 (never fetched page-3)
+        self.assertEqual(mock_fetch.call_count, 2)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(len(result.events), 2)
+        self.assertEqual(result.events[0].date_iso, future_dt.isoformat())
+        self.assertEqual(result.events[0].time_str, "20h30")
+        self.assertEqual(result.events[0].matched_artist_ids, [self.artist.id])
+        self.assertEqual(result.events[1].title, "Jam Session")
+        self.assertEqual(result.events[1].time_str, "21h00")
+
+        # SHA-256 unchanged short-circuit
+        bs_source.last_content_hash = result.content_hash
+        bs_source.save(update_fields=["last_content_hash"])
+        mock_fetch.side_effect = [
+            FetchResult(
+                url="https://www.lebaisersale.com/fr/agenda",
+                content_type="text/html",
+                content=page1_html.encode(),
+                text=page1_html,
+            ),
+            FetchResult(
+                url="https://www.lebaisersale.com/fr/agenda/page-2",
+                content_type="text/html",
+                content=page2_html.encode(),
+                text=page2_html,
+            ),
+        ]
+        second = collector.collect(bs_source, [self.artist], force=False)
+        self.assertEqual(second.status, "unchanged")
+
+    @override_settings(MAX_PAGES_PER_SOURCE=3)
+    @patch("giggrep.services.collectors.olympia.fetch_url")
+    def test_olympia_collector_walks_backwards_from_last_page_and_classifies_genres(
+        self,
+        mock_fetch,
+    ) -> None:
+        page1_payload = {
+            "nb_pages": 3,
+            "items": [
+                {
+                    "ID": 10,
+                    "post_title": "Ancien Concert",
+                    "permalink": "https://www.olympiahall.com/evenements/ancien/",
+                    "meta": {"begin_date_ymd": "2020-01-01", "begin_date": "2020-01-01 20:00:00"},
+                    "terms": {},
+                }
+            ],
+        }
+        page3_payload = {
+            "nb_pages": 3,
+            "items": [
+                {
+                    "ID": 30,
+                    "post_title": "Vulfpeck &amp; Friends",
+                    "permalink": "https://www.olympiahall.com/evenements/vulfpeck/",
+                    "meta": {
+                        "begin_date_ymd": self.future_date,
+                        "begin_date": f"{self.future_date} 20:00:00",
+                    },
+                    "terms": {"genre": [{"name": "Funk / Soul", "slug": "funk-soul"}]},
+                }
+            ],
+        }
+        page2_payload = {
+            "nb_pages": 3,
+            "items": [
+                {
+                    "ID": 20,
+                    "post_title": "Spectacle Humour",
+                    "permalink": "https://www.olympiahall.com/evenements/humour/",
+                    "meta": {
+                        "begin_date_ymd": self.future_date,
+                        "begin_date": f"{self.future_date} 19:30:00",
+                    },
+                    "terms": {"categorie": [{"name": "Humour", "slug": "humour"}]},
+                }
+            ],
+        }
+
+        def fake_fetch(url, *, allowed_content_types=None, params=None):
+            page = (params or {}).get("page", "1")
+            data = {"1": page1_payload, "2": page2_payload, "3": page3_payload}[page]
+            txt = json.dumps(data)
+            return FetchResult(url=url, content_type="application/json", content=txt.encode(), text=txt)
+
+        mock_fetch.side_effect = fake_fetch
+        olympia = Source.objects.create(
+            name="L'Olympia",
+            url="https://www.olympiahall.com/wp-json/df-elastic-search/v1/search-evenements/",
+            website_url="https://www.olympiahall.com/agenda/",
+            source_type="olympia",
+            browseable=True,
+        )
+        collector = get_collector("olympia")
+        result = collector.collect(olympia, [self.artist])
+
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(len(result.events), 2)
+        self.assertEqual(result.fallback_url, "https://www.olympiahall.com/agenda/")
+        by_title = {e.title: e for e in result.events}
+        self.assertIn("Vulfpeck & Friends", by_title)
+        self.assertEqual(by_title["Vulfpeck & Friends"].category, Event.Category.JAZZ_GROOVE)
+        self.assertEqual(by_title["Vulfpeck & Friends"].time_str, "20h00")
+        self.assertEqual(by_title["Vulfpeck & Friends"].matched_artist_ids, [self.artist.id])
+        self.assertEqual(by_title["Spectacle Humour"].category, Event.Category.HORS_MUSIQUE)
+
+        # SHA-256 unchanged short-circuit
+        olympia.last_content_hash = result.content_hash
+        olympia.save(update_fields=["last_content_hash"])
+        second = collector.collect(olympia, [self.artist], force=False)
+        self.assertEqual(second.status, "unchanged")
+
+    @patch("giggrep.services.collectors.zenith_paris.fetch_url")
+    def test_zenith_paris_collector_filters_drafts_and_past_shows(self, mock_fetch) -> None:
+        payload = [
+            {
+                "id": "z-1",
+                "showName": "Vulfpeck Live",
+                "artistName": "Vulfpeck",
+                "firstDateRaw": self.future_date,
+                "slug": "vulfpeck-live",
+                "notes": [],
+            },
+            {
+                "id": "z-2",
+                "showName": "Holiday on Ice",
+                "artistName": "Holiday on Ice",
+                "firstDateRaw": self.future_date,
+                "slug": "holiday-on-ice",
+                "notes": [],
+            },
+            {
+                "id": "z-3",
+                "showName": "Brouillon Non Publié",
+                "artistName": "Draft Artist",
+                "firstDateRaw": self.future_date,
+                "slug": "draft-artist",
+                "notes": ["Aucun événement publié"],
+            },
+            {
+                "id": "z-4",
+                "showName": "Ancien Concert",
+                "artistName": "Old Band",
+                "firstDateRaw": "2020-05-01",
+                "slug": "old-band",
+                "notes": [],
+            },
+        ]
+        txt = json.dumps(payload)
+        mock_fetch.return_value = FetchResult(
+            url="https://le-zenith.com/json/open-agenda/shows",
+            content_type="application/json",
+            content=txt.encode(),
+            text=txt,
+        )
+        zenith = Source.objects.create(
+            name="Zénith Paris – La Villette",
+            url="https://le-zenith.com/json/open-agenda/shows",
+            website_url="https://le-zenith.com/program",
+            source_type="zenith_paris",
+            browseable=True,
+        )
+        collector = get_collector("zenith_paris")
+        result = collector.collect(zenith, [self.artist])
+
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(len(result.events), 2)
+        self.assertEqual(result.fallback_url, "https://le-zenith.com/program")
+        by_title = {e.title: e for e in result.events}
+        self.assertEqual(by_title["Vulfpeck Live"].event_url, "https://le-zenith.com/shows/vulfpeck-live")
+        self.assertEqual(by_title["Vulfpeck Live"].matched_artist_ids, [self.artist.id])
+        self.assertEqual(by_title["Holiday on Ice"].category, Event.Category.HORS_MUSIQUE)
+
+        # SHA-256 unchanged short-circuit
+        zenith.last_content_hash = result.content_hash
+        zenith.save(update_fields=["last_content_hash"])
+        second = collector.collect(zenith, [self.artist], force=False)
+        self.assertEqual(second.status, "unchanged")

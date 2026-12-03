@@ -19,7 +19,7 @@ from markdownify import markdownify
 logger = logging.getLogger(__name__)
 
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024  # 5 MB
-HTTP_TIMEOUT_SECONDS = 20.0
+HTTP_TIMEOUT_SECONDS = 30.0
 MAX_REDIRECTS = 5
 MAX_RETRIES = 3
 DEFAULT_CHUNK_CHARS = 30_000

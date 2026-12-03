@@ -1,11 +1,15 @@
 """Collector registry package — imports built-in collectors to auto-register them."""
 
 from giggrep.services.collectors import (  # noqa: F401
+    baiser_sale,
     html_llm,
+    olympia,
     opendata_paris,
+    paris_jazz_club,
     rss,
     sunset_sunside,
     ticketmaster,
+    zenith_paris,
 )
 from giggrep.services.collectors.base import (
     COLLECTORS,

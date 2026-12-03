@@ -1,0 +1,56 @@
+{% extends "giggrep/base.html" %}
+
+{% block title %}Logs — {{ source.name }} — GigGrep{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'lieux' %}">&larr; Retour à l'annuaire des lieux</a></p>
+
+<h1>Logs de veille : {{ source.name }}</h1>
+<p class="meta-info">
+  Collecteur : <code>{{ source.source_type }}</code> ·
+  Erreurs consécutives : <strong>{{ source.consecutive_errors }}</strong> ·
+  Dernier nombre d'événements : <strong>{{ source.last_event_count }}</strong> ·
+  <a href="{{ source.public_program_url }}" target="_blank" rel="noopener noreferrer">Programmation officielle</a>
+</p>
+
+{% if logs %}
+<figure>
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Statut</th>
+        <th>Événements</th>
+        <th>Tokens (in / out / think)</th>
+        <th>Détail / Erreur</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for log in logs %}
+      <tr>
+        <td>{{ log.ran_at|date:"d/m/Y H:i:s" }}</td>
+        <td>
+          <span class="badge{% if log.status == 'ok' or log.status == 'unchanged' %} badge-followed{% elif log.status == 'warning' %} badge-warning{% else %} badge-error{% endif %}">
+            {{ log.get_status_display }}
+          </span>
+        </td>
+        <td>{{ log.events_found }} <small>(+{{ log.new_events }})</small></td>
+        <td><small>{{ log.prompt_tokens }} / {{ log.output_tokens }} / {{ log.thoughts_tokens }}</small></td>
+        <td>
+          {% if log.message %}
+            <pre class="log-message">{{ log.message }}</pre>
+          {% else %}
+            <small>—</small>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</figure>
+{% else %}
+<article>
+  <p>Aucun log enregistré pour cette salle pour le moment.</p>
+</article>
+{% endif %}
+{% endblock %}

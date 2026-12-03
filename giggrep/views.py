@@ -19,6 +19,7 @@ from django.db import connection
 from django.db.models import Count, Q, Sum
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -142,6 +143,11 @@ def healthz(request: HttpRequest) -> HttpResponse:
         logger.exception("Healthcheck SQLite en échec.")
         return HttpResponse("DB ERROR", status=500, content_type="text/plain")
     return HttpResponse("OK", status=200, content_type="text/plain")
+
+
+def favicon_view(request: HttpRequest) -> HttpResponse:
+    """Redirect legacy /favicon.ico requests to the static favicon asset."""
+    return redirect(static("giggrep/favicon.ico"))
 
 
 @login_required
@@ -375,6 +381,21 @@ def lieux_view(request: HttpRequest) -> HttpResponse:
             "zone_groups": zone_groups,
             "total_sources": len(sources),
             "tokens_30d": tokens_30d,
+        },
+    )
+
+
+@login_required
+def source_logs_view(request: HttpRequest, source_id: int) -> HttpResponse:
+    """Display the latest ScrapeLog entries and error details for a single source."""
+    source = get_object_or_404(Source, pk=source_id)
+    logs = list(ScrapeLog.objects.filter(source=source).order_by("-ran_at")[:30])
+    return render(
+        request,
+        "giggrep/source_logs.html",
+        {
+            "source": source,
+            "logs": logs,
         },
     )
 

@@ -54,12 +54,12 @@
         <td>{{ source.upcoming_count }}</td>
         <td>
           {% if log %}
-            <span class="badge{% if log.status == 'ok' or log.status == 'unchanged' %} badge-followed{% elif log.status == 'warning' %} badge-warning{% else %} badge-error{% endif %}">
+            <a href="{% url 'source_logs' source.pk %}" class="badge{% if log.status == 'ok' or log.status == 'unchanged' %} badge-followed{% elif log.status == 'warning' %} badge-warning{% else %} badge-error{% endif %} badge-link" title="Voir l'historique et les logs de cette salle">
               {{ log.get_status_display }}
-            </span>
+            </a>
             <br><small>{{ log.ran_at|date:"d/m/Y H:i" }}</small>
           {% else %}
-            <small>Jamais synchronisée</small>
+            <a href="{% url 'source_logs' source.pk %}"><small>Jamais synchronisée</small></a>
           {% endif %}
         </td>
       </tr>

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import datetime
 import os
+import xml.etree.ElementTree as ET
+from pathlib import Path
 from unittest.mock import patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -50,6 +53,7 @@ class WebViewsTests(TestCase):
             "/",
             "/salles/",
             "/lieux/",
+            f"/lieux/{self.source.pk}/logs/",
             "/artistes/",
             "/parametres/",
             "/parametres/mot-de-passe/",
@@ -409,7 +413,30 @@ class WebViewsTests(TestCase):
         self.assertNotContains(response, "openstreetmap.org")
         self.assertContains(response, "google.com/maps")
         self.assertContains(response, "<strong>130</strong> tokens")
+        self.assertContains(response, reverse("source_logs", args=[self.source.pk]))
         self.assertEqual(phil.public_program_url, "https://philharmoniedeparis.fr/fr/agenda")
+
+    def test_source_logs_view_displays_error_message_and_escapes_html(self) -> None:
+        self.client.force_login(self.user)
+        self.source.consecutive_errors = 2
+        self.source.save(update_fields=["consecutive_errors"])
+        ScrapeLog.objects.create(
+            source=self.source,
+            status=ScrapeLog.Status.ERROR,
+            message="ReadTimeoutError: <script>alert(1)</script> on /agenda",
+            events_found=0,
+        )
+
+        lieux_resp = self.client.get(reverse("lieux"))
+        self.assertContains(lieux_resp, reverse("source_logs", args=[self.source.pk]))
+        self.assertContains(lieux_resp, "badge-error")
+        self.assertContains(lieux_resp, "Erreur")
+
+        logs_resp = self.client.get(reverse("source_logs", args=[self.source.pk]))
+        self.assertEqual(logs_resp.status_code, 200)
+        self.assertContains(logs_resp, "ReadTimeoutError:")
+        self.assertNotContains(logs_resp, "<script>alert(1)</script>")
+        self.assertContains(logs_resp, "&lt;script&gt;alert(1)&lt;/script&gt;")
 
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
@@ -465,3 +492,39 @@ class WebViewsTests(TestCase):
         self.assertEqual(resp_err.status_code, 200)
         self.assertNotContains(resp_err, "SECRET999")
         self.assertContains(resp_err, "Échec de l&#x27;envoi")
+
+    def test_favicon_route_is_public_and_redirects_to_static(self) -> None:
+        self.assertEqual(reverse("favicon"), "/favicon.ico")
+        response = self.client.get("/favicon.ico")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "/static/giggrep/favicon.ico")
+
+    def test_base_template_includes_favicon_links_and_assets_are_valid(self) -> None:
+        static_dir = Path(settings.BASE_DIR) / "giggrep" / "static" / "giggrep"
+        svg_bytes = (static_dir / "favicon.svg").read_bytes()
+        png32_bytes = (static_dir / "favicon-32x32.png").read_bytes()
+        apple_bytes = (static_dir / "apple-touch-icon.png").read_bytes()
+        ico_bytes = (static_dir / "favicon.ico").read_bytes()
+
+        root = ET.fromstring(svg_bytes)  # noqa: S314
+        self.assertTrue(root.tag.endswith("svg"))
+        self.assertTrue(png32_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertTrue(apple_bytes.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertTrue(ico_bytes.startswith(b"\x00\x00\x01\x00"))
+
+        login_resp = self.client.get("/login/")
+        self.assertEqual(login_resp.status_code, 200)
+        for asset in (
+            "giggrep/favicon.svg",
+            "giggrep/favicon-32x32.png",
+            "giggrep/favicon.ico",
+            "giggrep/apple-touch-icon.png",
+        ):
+            with self.subTest(page="/login/", asset=asset):
+                self.assertContains(login_resp, asset)
+
+        self.client.force_login(self.user)
+        home_resp = self.client.get("/")
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertContains(home_resp, 'rel="icon" type="image/svg+xml"')
+        self.assertContains(home_resp, "giggrep/favicon.svg")
